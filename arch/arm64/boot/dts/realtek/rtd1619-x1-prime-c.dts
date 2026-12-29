@@ -9,7 +9,7 @@
 #include "rtd-16xx-cpu-dvfs.dtsi"
 / {
 	compatible = "realtek,mjolnir", "realtek,rtd1619";
-	model = "X1 PRIME C";
+	model = "X1 Prime C";
 
 	memory@200000 {
 		device_type = "memory";
