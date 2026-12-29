@@ -8,6 +8,7 @@
 
 #include <linux/bitops.h>
 #include <linux/clk.h>
+#include <linux/delay.h>
 #include <linux/io.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
@@ -76,12 +77,38 @@ static int rtd119x_wdt_set_timeout(struct watchdog_device *wdev, unsigned int va
 	return 0;
 }
 
+static int rtd119x_wdt_restart(struct watchdog_device *wdev, unsigned long action, void *p)
+{
+	struct rtd119x_watchdog_device *data = watchdog_get_drvdata(wdev);
+	u32 val;
+
+	/* Set sangat cepat (timeout) */
+	writel(100, data->base + RTD119X_TCWOV);
+
+	/* Clear/ping watchdog */
+	writel(1, data->base + RTD119X_TCWTR);
+
+	/* Enable watchdog (0xff = WDEN_ENABLED) */
+	val = readl(data->base + RTD119X_TCWCR);
+	val = (val & ~0xff) | 0xff;
+	writel(val, data->base + RTD119X_TCWCR);
+
+	/* Wait for reset */
+	while (1) {
+		mdelay(1);
+	}
+
+	return 0;
+}
+
+
 static const struct watchdog_ops rtd119x_wdt_ops = {
 	.owner = THIS_MODULE,
 	.start		= rtd119x_wdt_start,
 	.stop		= rtd119x_wdt_stop,
 	.ping		= rtd119x_wdt_ping,
 	.set_timeout	= rtd119x_wdt_set_timeout,
+	.restart	= rtd119x_wdt_restart,
 };
 
 static const struct watchdog_info rtd119x_wdt_info = {
@@ -124,6 +151,7 @@ static int rtd119x_wdt_probe(struct platform_device *pdev)
 	data->wdt_dev.parent = dev;
 
 	watchdog_stop_on_reboot(&data->wdt_dev);
+	watchdog_set_restart_priority(&data->wdt_dev, 255);
 	watchdog_set_drvdata(&data->wdt_dev, data);
 	platform_set_drvdata(pdev, data);
 

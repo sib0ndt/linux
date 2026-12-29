@@ -273,3 +273,10 @@ config ARM_PXA2xx_CPUFREQ
 	  This add the CPUFreq driver support for Intel PXA2xx SOCs.
 
 	  If in doubt, say N.
+
+config ARM_RTK_CPUFREQ
+	tristate "Realtek CPUfreq driver"
+	depends on ARCH_REALTEK
+	default y
+	help
+	  This add the CPUFreq driver support for Realtek SOCs.

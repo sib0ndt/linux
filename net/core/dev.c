@@ -9798,7 +9798,7 @@ int __dev_set_promiscuity(struct net_device *dev, int inc, bool notify)
 	WRITE_ONCE(dev->promiscuity, promiscuity);
 	if (flags != old_flags) {
 		WRITE_ONCE(dev->flags, flags);
-		netdev_info(dev, "%s promiscuous mode\n",
+		netdev_dbg(dev, "%s promiscuous mode\n",
 			    dev->flags & IFF_PROMISC ? "entered" : "left");
 		if (audit_enabled) {
 			current_uid_gid(&uid, &gid);
@@ -9857,7 +9857,7 @@ int netif_set_allmulti(struct net_device *dev, int inc, bool notify)
 	WRITE_ONCE(dev->allmulti, allmulti);
 	if (flags != old_flags) {
 		WRITE_ONCE(dev->flags, flags);
-		netdev_info(dev, "%s allmulticast mode\n",
+		netdev_dbg(dev, "%s allmulticast mode\n",
 			    dev->flags & IFF_ALLMULTI ? "entered" : "left");
 		dev_change_rx_flags(dev, IFF_ALLMULTI);
 		dev_set_rx_mode(dev);

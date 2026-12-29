@@ -16,6 +16,10 @@
 #include <linux/usb/rndis_host.h>
 #include <linux/overflow.h>
 
+static unsigned int rx_urb_size = 16384;
+module_param(rx_urb_size, uint, 0644);
+MODULE_PARM_DESC(rx_urb_size, "RNDIS RX URB / max_transfer_size in bytes (default 16384)");
+
 
 /*
  * RNDIS is NDIS remoted over USB.  It's a MSFT variant of CDC ACM ... of
@@ -343,7 +347,8 @@ generic_rndis_bind(struct usbnet *dev, struct usb_interface *intf, int flags)
 		goto fail_and_release;
 	}
 
-	dev->rx_urb_size = dev->hard_mtu + (dev->maxpacket + 1);
+	dev->rx_urb_size = max_t(size_t, rx_urb_size,
+				 dev->hard_mtu + (dev->maxpacket + 1));
 	dev->rx_urb_size &= ~(dev->maxpacket - 1);
 	u.init->max_transfer_size = cpu_to_le32(dev->rx_urb_size);
 
@@ -371,12 +376,17 @@ generic_rndis_bind(struct usbnet *dev, struct usb_interface *intf, int flags)
 		dev->hard_mtu = tmp;
 		net->mtu = dev->hard_mtu - net->hard_header_len;
 	}
+	if (tmp >= dev->hard_mtu && tmp < dev->rx_urb_size) {
+		dev->rx_urb_size = tmp & ~(dev->maxpacket - 1);
+		if (dev->rx_urb_size < dev->hard_mtu)
+			dev->rx_urb_size = (dev->hard_mtu + dev->maxpacket - 1) & ~(dev->maxpacket - 1);
+	}
 
 	/* REVISIT:  peripheral "alignment" request is ignored ... */
-	dev_dbg(&intf->dev,
-		"hard mtu %u (%u from dev), rx buflen %zu, align %d\n",
-		dev->hard_mtu, tmp, dev->rx_urb_size,
-		1 << le32_to_cpu(u.init_c->packet_alignment));
+	dev_info(&intf->dev,
+		 "RNDIS hard mtu %u (%u from dev), rx_urb_size %zu, align %d\n",
+		 dev->hard_mtu, tmp, dev->rx_urb_size,
+		 1 << le32_to_cpu(u.init_c->packet_alignment));
 
 	/* module has some device initialization code needs to be done right
 	 * after RNDIS_INIT */

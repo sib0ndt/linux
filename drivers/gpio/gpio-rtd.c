@@ -520,6 +520,7 @@ static const struct irq_chip rtd_gpio_irq_chip = {
 	.irq_disable = rtd_gpio_disable_irq,
 	.irq_set_type = rtd_gpio_irq_set_type,
 	.flags = IRQCHIP_IMMUTABLE,
+	GPIOCHIP_IRQ_RESOURCE_HELPERS,
 };
 
 static int rtd_gpio_probe(struct platform_device *pdev)
@@ -560,8 +561,8 @@ static int rtd_gpio_probe(struct platform_device *pdev)
 	data->gpio_chip.label = dev_name(dev);
 	data->gpio_chip.base = -1;
 	data->gpio_chip.ngpio = data->info->num_gpios;
-	data->gpio_chip.request = gpiochip_generic_request;
-	data->gpio_chip.free = gpiochip_generic_free;
+	// data->gpio_chip.request = gpiochip_generic_request;
+	// data->gpio_chip.free = gpiochip_generic_free;
 	data->gpio_chip.get_direction = rtd_gpio_get_direction;
 	data->gpio_chip.direction_input = rtd_gpio_direction_input;
 	data->gpio_chip.direction_output = rtd_gpio_direction_output;

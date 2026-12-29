@@ -70,3 +70,6 @@ void sync_timeline_debug_add(struct sync_timeline *obj);
 void sync_timeline_debug_remove(struct sync_timeline *obj);
 
 #endif /* _LINUX_SYNC_H */
+struct sync_timeline *sync_timeline_create(const char *name);
+void sync_timeline_put(struct sync_timeline *obj);
+struct sync_pt *sync_pt_create(struct sync_timeline *obj, unsigned int value);

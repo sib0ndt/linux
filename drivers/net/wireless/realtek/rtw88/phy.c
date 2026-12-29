@@ -1638,6 +1638,10 @@ static void rtw_phy_set_tx_power_limit(struct rtw_dev *rtwdev, u8 regd, u8 band,
 	s8 ww;
 	int ch_idx;
 
+	/* --- HACK UNLIMITED TX POWER --- */
+	pwr_limit = max_power_index;
+	/* ------------------------------- */
+
 	pwr_limit = clamp_t(s8, pwr_limit,
 			    -max_power_index, max_power_index);
 	ch_idx = rtw_channel_to_idx(band, ch);

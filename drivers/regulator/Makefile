@@ -220,3 +220,9 @@ obj-$(CONFIG_REGULATOR_WM8400) += wm8400-regulator.o
 obj-$(CONFIG_REGULATOR_WM8994) += wm8994-regulator.o
 
 ccflags-$(CONFIG_REGULATOR_DEBUG) += -DDEBUG
+
+obj-$(CONFIG_REGULATOR_G22XX_CORE) += g22xx-regulator-core.o
+obj-$(CONFIG_REGULATOR_G2237) += g2237-regulator.o
+obj-$(CONFIG_REGULATOR_SY8827E) += sy8827e-regulator.o
+obj-$(CONFIG_REGULATOR_APW8889) += apw8889-regulator.o
+obj-$(CONFIG_REGULATOR_I2C_SELECTOR) += i2c-selector.o

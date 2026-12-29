@@ -309,17 +309,13 @@ static int get_set_conduit_method(const struct device_node *np)
 static int psci_sys_reset(struct notifier_block *nb, unsigned long action,
 			  void *data)
 {
-	if ((reboot_mode == REBOOT_WARM || reboot_mode == REBOOT_SOFT) &&
-	    psci_system_reset2_supported) {
-		/*
-		 * reset_type[31] = 0 (architectural)
-		 * reset_type[30:0] = 0 (SYSTEM_WARM_RESET)
-		 * cookie = 0 (ignored by the implementation)
-		 */
-		invoke_psci_fn(PSCI_FN_NATIVE(1_1, SYSTEM_RESET2), 0, 0, 0);
-	} else {
-		invoke_psci_fn(PSCI_0_2_FN_SYSTEM_RESET, 0, 0, 0);
-	}
+	/* 
+	 * FORCE PSCI_0_2_FN_SYSTEM_RESET! 
+	 * ATF on Realtek RTD1619 seems to crash/shutdown if SYSTEM_RESET2 is used.
+	 * U-Boot uses SYSTEM_RESET and successfully restarts.
+	 */
+	pr_info("psci: Bypassing SYSTEM_RESET2, using standard SYSTEM_RESET instead...\\n");
+	invoke_psci_fn(PSCI_0_2_FN_SYSTEM_RESET, 0, 0, 0);
 
 	return NOTIFY_DONE;
 }

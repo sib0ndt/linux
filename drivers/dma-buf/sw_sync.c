@@ -11,6 +11,7 @@
 #include <linux/panic.h>
 #include <linux/slab.h>
 #include <linux/sync_file.h>
+#include <linux/export.h>
 
 #include "sync_debug.h"
 
@@ -97,7 +98,7 @@ static inline struct sync_pt *dma_fence_to_sync_pt(struct dma_fence *fence)
  * Creates a new sync_timeline. Returns the sync_timeline object or NULL in
  * case of error.
  */
-static struct sync_timeline *sync_timeline_create(const char *name)
+struct sync_timeline *sync_timeline_create(const char *name)
 {
 	struct sync_timeline *obj;
 
@@ -117,6 +118,7 @@ static struct sync_timeline *sync_timeline_create(const char *name)
 
 	return obj;
 }
+EXPORT_SYMBOL(sync_timeline_create);
 
 static void sync_timeline_free(struct kref *kref)
 {
@@ -133,10 +135,11 @@ static void sync_timeline_get(struct sync_timeline *obj)
 	kref_get(&obj->kref);
 }
 
-static void sync_timeline_put(struct sync_timeline *obj)
+void sync_timeline_put(struct sync_timeline *obj)
 {
 	kref_put(&obj->kref, sync_timeline_free);
 }
+EXPORT_SYMBOL(sync_timeline_put);
 
 static const char *timeline_fence_get_driver_name(struct dma_fence *fence)
 {
@@ -247,7 +250,7 @@ static void sync_timeline_signal(struct sync_timeline *obj, unsigned int inc)
  * the generic sync_timeline struct. Returns the sync_pt object or
  * NULL in case of error.
  */
-static struct sync_pt *sync_pt_create(struct sync_timeline *obj,
+struct sync_pt *sync_pt_create(struct sync_timeline *obj,
 				      unsigned int value)
 {
 	struct sync_pt *pt;
@@ -299,6 +302,7 @@ unlock:
 
 	return pt;
 }
+EXPORT_SYMBOL(sync_pt_create);
 
 /*
  * *WARNING*

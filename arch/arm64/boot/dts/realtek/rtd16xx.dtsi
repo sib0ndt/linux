@@ -8,16 +8,100 @@
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/clock/rtk,clock-rtd16xx.h>
+#include <dt-bindings/reset/rtk,reset-rtd16xx.h>
+#include <dt-bindings/power/rtk,power-rtd16xx.h>
+#include <dt-bindings/gpio/gpio.h>
 
 / {
 	interrupt-parent = <&gic>;
 	#address-cells = <1>;
 	#size-cells = <1>;
 
+	crt_mmio: mmio@98000000 {
+		compatible = "realtek,mmio", "syscon";
+		reg = <0x98000000 0x1000>;
+	};
+
+
+	cc: clocks@98000000 {
+		compatible = "realtek,clock-controller";
+		#clock-cells = <1>;
+		reg = <0x98000000 0x1000>;
+		clocks = <&osc27M>;
+		realtek,mmio = <&crt_mmio 0x0>;
+	};
+
+	rst1: soft-reset@98000000 {
+		compatible = "realtek,reset-controller";
+		reg = <0x98000000 0x4>;
+		#reset-cells = <1>;
+		has-write-en;
+	};
+
+	rst2: soft-reset@98000004 {
+		compatible = "realtek,reset-controller";
+		reg = <0x98000004 0x4>;
+		#reset-cells = <1>;
+		has-write-en;
+	};
+
+	rst3: soft-reset@98000008 {
+		compatible = "realtek,reset-controller";
+		reg = <0x98000008 0x4>;
+		#reset-cells = <1>;
+		has-write-en;
+		pm-ignore-bits = <0x50000000>;
+	};
+
+	rst4: soft-reset@9800000c {
+		compatible = "realtek,reset-controller";
+		reg = <0x9800000c 0x4>;
+		#reset-cells = <1>;
+		has-write-en;
+	};
+
+	rst5: soft-reset@98000010 {
+		compatible = "realtek,reset-controller";
+		reg = <0x98000010 0x4>;
+		#reset-cells = <1>;
+		has-write-en;
+	};
+
+
+	rst6: soft-reset@98000014 {
+		compatible = "realtek,reset-controller";
+		reg = <0x98000014 0x4>;
+		#reset-cells = <1>;
+		has-write-en;
+		realtek,mmio = <&crt_mmio 0x14>;
+	};
+
+	rst7: soft-reset@98000068 {
+		compatible = "realtek,reset-controller";
+		reg = <0x98000068 0x4>;
+		#reset-cells = <1>;
+		has-write-en;
+	};
+
 	reserved-memory {
 		#address-cells = <1>;
 		#size-cells = <1>;
 		ranges;
+
+		smp_spin_table: spin-table@f000000 {
+			reg = <0x0f000000 0x1000>;
+			no-map;
+		};
+
+		uboot_load: uboot@5000000 {
+			reg = <0x05000000 0x00100000>; /* 1MB (Dikecilkan ekstrem dari 16MB) */
+			no-map;
+		};
+
+		uboot_reloc: uboot@7fe00000 {
+			reg = <0x7fe00000 0x00200000>; /* 2MB (Dikecilkan ekstrem dari 32MB) */
+		};
 
 		rpc_comm: rpc@2f000 {
 			reg = <0x2f000 0x1000>;
@@ -27,10 +111,33 @@
 			reg = <0x1ffe000 0x4000>;
 		};
 
-		tee: tee@10100000 {
-			reg = <0x10100000 0xf00000>;
+		/*
+		 * TZC-400 firmware-protected region (Hardware Locked)
+		 * Confirmed via U-Boot hardware memory probing.
+		 */
+		tee: tee@f900000 {
+			reg = <0x0f900000 0x00500000>; /* 5MB */
 			no-map;
 		};
+
+		/*
+		 * Hardware-locked coprocessor/TEE region (0x10200000..0x13bfffff, 58MB).
+		 * Shrunk from 59MB to 58MB after /dev/mem verification showed
+		 * 0x13c00000..0x13cfffff (1MB) is unlocked and usable by Linux.
+		 */
+		tee_dma: tee_dma@10200000 {
+			reg = <0x10200000 0x03a00000>; /* 58MB: 0x10200000-0x13bfffff */
+			no-map;
+		};
+	};
+
+	reg_cpu: regulator-cpu {
+		compatible = "regulator-fixed";
+		regulator-name = "cpu_power";
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <1200000>;
+		regulator-always-on;
+		regulator-boot-on;
 	};
 
 	cpus {
@@ -43,46 +150,57 @@
 			reg = <0x0>;
 			enable-method = "psci";
 			next-level-cache = <&l2>;
+			cpu-supply = <&reg_cpu>;
 		};
 
 		cpu1: cpu@100 {
 			device_type = "cpu";
 			compatible = "arm,cortex-a55";
 			reg = <0x100>;
-			enable-method = "psci";
+			enable-method = "spin-table";
+			cpu-release-addr = <0x00 0x0f000008>;
 			next-level-cache = <&l3>;
+			cpu-supply = <&reg_cpu>;
 		};
 
 		cpu2: cpu@200 {
 			device_type = "cpu";
 			compatible = "arm,cortex-a55";
 			reg = <0x200>;
-			enable-method = "psci";
+			enable-method = "spin-table";
+			cpu-release-addr = <0x00 0x0f000010>;
 			next-level-cache = <&l3>;
+			cpu-supply = <&reg_cpu>;
 		};
 
 		cpu3: cpu@300 {
 			device_type = "cpu";
 			compatible = "arm,cortex-a55";
 			reg = <0x300>;
-			enable-method = "psci";
+			enable-method = "spin-table";
+			cpu-release-addr = <0x00 0x0f000018>;
 			next-level-cache = <&l3>;
+			cpu-supply = <&reg_cpu>;
 		};
 
 		cpu4: cpu@400 {
 			device_type = "cpu";
 			compatible = "arm,cortex-a55";
 			reg = <0x400>;
-			enable-method = "psci";
+			enable-method = "spin-table";
+			cpu-release-addr = <0x00 0x0f000020>;
 			next-level-cache = <&l3>;
+			cpu-supply = <&reg_cpu>;
 		};
 
 		cpu5: cpu@500 {
 			device_type = "cpu";
 			compatible = "arm,cortex-a55";
 			reg = <0x500>;
-			enable-method = "psci";
+			enable-method = "spin-table";
+			cpu-release-addr = <0x00 0x0f000028>;
 			next-level-cache = <&l3>;
+			cpu-supply = <&reg_cpu>;
 		};
 
 		l2: l2-cache {
@@ -134,6 +252,33 @@
 		#size-cells = <1>;
 		ranges = <0x00000000 0x00000000 0x0002e000>, /* boot ROM */
 			 <0x98000000 0x98000000 0x68000000>;
+		leds {
+			compatible = "gpio-leds";
+
+			led_sys_red {
+				label = "red:sys";
+				gpios = <&rtk_iso_gpio 23 0>;
+				default-state = "off";
+			};
+
+			led_sys_green {
+				label = "green:sys";
+				gpios = <&rtk_iso_gpio 58 0>;
+				default-state = "off";
+			};
+
+			led_net_red {
+				label = "red:net";
+				gpios = <&rtk_iso_gpio 64 0>;
+				default-state = "off";
+			};
+
+			led_net_green {
+				label = "green:net";
+				gpios = <&rtk_iso_gpio 57 0>;
+				default-state = "off";
+			};
+		};
 
 		rbus: bus@98000000 {
 			compatible = "simple-bus";
@@ -158,6 +303,20 @@
 				#address-cells = <1>;
 				#size-cells = <1>;
 				ranges = <0x0 0x7000 0x1000>;
+
+				rtk_iso_gpio: gpio@100 {
+					compatible = "realtek,rtd1619-iso-gpio";
+					gpio-controller;
+					#gpio-cells = <2>;
+					reg = <0x100 0x100>, 
+						<0x0 0x100>;					
+					interrupt-controller;
+					interrupt-parent = <&mux_intc>;
+					#interrupt-cells = <2>;
+					interrupts = <51 4>, <52 4>;
+					
+					status = "okay";
+				};
 			};
 
 			sb2: syscon@1a000 {
@@ -169,6 +328,28 @@
 				ranges = <0x0 0x1a000 0x1000>;
 			};
 
+			pinctrl: pinctrl@4e000 {
+				compatible = "realtek,rtk16xx-pinctrl";
+				reg = <0x4e000 0x100>,
+					<0x4f000 0x100>;
+				#gpio-range-cells = <3>;
+				status = "okay";
+
+			};
+
+			mux_intc: intc@1b000 {
+				compatible = "Realtek,rtk-irq-mux";
+				Realtek,mux-nr = <2>;
+				#interrupt-cells = <2>;
+				interrupt-controller;
+				reg = <0x1b000 0x100>, /* MISC_TOP MISC_ISO */
+					<0x7000 0x100>;
+				interrupts = <0 40 4>, <0 41 4>;
+				intr-status = <0xc>, <0x0>;
+				intr-en = <0x80>, <0x40>;
+				status = "okay";
+			};
+
 			misc: syscon@1b000 {
 				compatible = "syscon", "simple-mfd";
 				reg = <0x1b000 0x1000>;
@@ -176,6 +357,21 @@
 				#address-cells = <1>;
 				#size-cells = <1>;
 				ranges = <0x0 0x1b000 0x1000>;
+
+				watchdog: watchdog@5b0 {
+					compatible = "realtek,rtd1295-watchdog";
+					reg = <0x5b0 0x20>;
+					clocks = <&osc27M>;
+					timeout-sec = <10>;
+					status = "okay";
+				};
+
+				rtc: rtc@600 {
+					compatible = "realtek,rtd1295-rtc";
+					reg = <0x600 0x34>;
+					clocks = <&osc27M>;
+					status = "okay";
+				};
 			};
 
 			scpu_wrapper: syscon@1d000 {
@@ -186,7 +382,168 @@
 				#size-cells = <1>;
 				ranges = <0x0 0x1d000 0x1000>;
 			};
+
+			pwm: pwm@70d0 {
+				compatible = "realtek,rtd1295-pwm";
+				#pwm-cells = <2>;
+				reg = <0x70d0 0xc>;
+				pinctrl-names = "default";
+				/* pinctrl-0 = <&pwm1_1_pins>; */
+				pwm_0 {
+					enable = <0>;
+					clkout_div = <0xff>; //default OCD: from 0x0 to 0xff
+					clksrc_div = <0x1>; //default OSD: from 0x0 to 0xf
+					duty_rate = <5>; //default duty_rate 0 ~ 100
+				};
+				pwm_1 {
+					enable = <1>;
+					clkout_div = <0xff>; //default OCD: from 0x0 to 0xff
+					clksrc_div = <0x1>; //default OSD: from 0x0 to 0xf
+					duty_rate = <50>; //default duty_rate 0 ~ 100
+				};
+				pwm_2 {
+					enable = <0>;
+					clkout_div = <0xff>; //default OCD: from 0x0 to 0xff
+					clksrc_div = <0x1>; //default OSD: from 0x0 to 0xf
+					duty_rate = <50>; //default duty_rate 0 ~ 100
+				};
+				pwm_3 {
+					enable = <0>;
+					clkout_div = <0xff>; //default OCD: from 0x0 to 0xff
+					clksrc_div = <0x1>; //default OSD: from 0x0 to 0xf
+					duty_rate = <50>; //default duty_rate 0 ~ 100
+				};
+			};
 		};
+
+		sd: sdmmc@98010400 {
+			compatible = "Realtek,rtk1295-sdmmc";
+			reg = <0x98000000 0x400>, /* CRT */
+			      <0x98010400 0x200>, /* SDMMC */
+			      <0x9801A000 0x400>, /* BS2 */
+			      <0x9804f000 0x40>, /* ISO */
+			      <0x98010A00 0x40>, /* SDIO */
+			      <0x98007000 0x200>;
+			interrupts = <GIC_SPI 44 IRQ_TYPE_LEVEL_HIGH>;
+			resets = <&rst2 RSTN_SD>;
+			clocks = <&osc27M>, <&osc27M>;
+			clock-names = "sd", "sd_ip";
+			status = "disabled";
+		};
+
+		sdio: sdio@98010a00 {
+			compatible = "realtek,rtk1619-sdio";
+			reg = <0x98010c00 0x200>,
+			      <0x98000000 0x200000>;
+			interrupts = <GIC_SPI 45 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cc CLK_EN_SDIO>, <&cc CLK_EN_SDIO_IP>;
+			clock-names = "clk_en_sdio", "clk_en_sdio_ip";
+			resets = <&rst2 RSTN_SDIO>;
+			status = "disabled";
+		};
+
+		emmc: mmc@98012000 {
+			compatible = "Realtek,rtk1295-emmc";
+			reg = <0x98012000 0xa00>, /* EMMC */
+			      <0x98000000 0x600>, /* CRT */
+			      <0x9801A000 0x80>, /* SB2 */
+			      <0x9801B000 0x150>, /* MISC */
+			      <0x9801a954 0x20>,  /* SB2_DBG */
+			      <0x9804f000 0x100>; /* ISO */
+			interrupts = <GIC_SPI 42 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&osc27M>, <&osc27M>;
+			clock-names = "emmc", "emmc_ip";
+			fifo-depth = <256>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c_0: i2c@98007d00 {
+			compatible = "realtek,rtk-i2c";
+			reg = <0x98007d00 0x100>;
+			i2c-num = <0>;
+			interrupt-parent = <&mux_intc>;
+			interrupts = <40 4>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&cc CLK_EN_I2C0>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&i2c_pins_0>;
+			status = "disabled";
+		};
+
+		i2c_1: i2c@98007c00 {
+			compatible = "realtek,rtk-i2c";
+			reg = <0x98007c00 0x100>;
+			i2c-num = <1>;
+			interrupt-parent = <&mux_intc>;
+			interrupts = <43 4>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&cc CLK_EN_I2C1>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&i2c_pins_1>;
+			status = "disabled";
+		};
+
+		i2c_3: i2c@9801b900 {
+			compatible = "realtek,rtk-i2c";
+			reg = <0x9801b900 0x100>;
+			i2c-num = <3>;
+			interrupt-parent = <&mux_intc>;
+			interrupts = <23 4>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&osc27M>;
+			resets = <&rst3 RSTN_I2C_3>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&i2c_pins_3>;
+			status = "disabled";
+		};
+
+		i2c_4: i2c@9801ba00 {
+			compatible = "realtek,rtk-i2c";
+			reg = <0x9801ba00 0x100>;
+			i2c-num = <4>;
+			interrupt-parent = <&mux_intc>;
+			interrupts = <15 4>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&osc27M>;
+			resets = <&rst7 RSTN_I2C_4>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&i2c_pins_4>;
+			status = "disabled";
+		};
+
+		i2c_5: i2c@9801bb00 {
+			compatible = "realtek,rtk-i2c";
+			reg = <0x9801bb00 0x100>;
+			i2c-num = <5>;
+			interrupt-parent = <&mux_intc>;
+			interrupts = <14 4>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&osc27M>;
+			resets = <&rst7 RSTN_I2C_5>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&i2c_pins_5>;
+			status = "disabled";
+		};
+
+
+		demod: demod@9801e000 {
+			compatible = "realtek,demod";
+			reg = <0x9801e000 0x1000>;
+			clocks = <&cc CC_PLL_DIF>, <&cc CC_PLL_DIF>;
+			clock-names = "cablerx", "pll";
+			resets = <&rst3 RSTN_CABLERX>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&demod_pins>;
+			status = "okay";
+		};
+
 
 		gic: interrupt-controller@ff100000 {
 			compatible = "arm,gic-v3";
@@ -232,3 +589,61 @@
 		status = "disabled";
 	};
 };
+
+/ {
+	thermal_sensor: thermal-sensor@9801db00 {
+		compatible = "realtek,rtd16xx-thermal-sensor";
+		reg = <0x9801db00 0x50>;
+		#thermal-sensor-cells = <0x00>;
+		status = "okay";
+	};
+
+	thermal-zones {
+		cpu_thermal: cpu-thermal {
+			polling-delay-passive = <250>;
+			polling-delay = <1000>;
+			thermal-sensors = <&thermal_sensor>;
+			
+			trips {
+				cpu_crit: cpu-crit {
+					temperature = <130000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+				cpu_alert0: cpu-alert0 {
+					temperature = <90000>;
+					hysteresis = <0>;
+					type = "passive";
+				};
+			};
+		};
+		cpu1_thermal: cpu1-thermal {
+			polling-delay-passive = <250>;
+			polling-delay = <1000>;
+			thermal-sensors = <&thermal_sensor>;
+		};
+		cpu2_thermal: cpu2-thermal {
+			polling-delay-passive = <250>;
+			polling-delay = <1000>;
+			thermal-sensors = <&thermal_sensor>;
+		};
+		cpu3_thermal: cpu3-thermal {
+			polling-delay-passive = <250>;
+			polling-delay = <1000>;
+			thermal-sensors = <&thermal_sensor>;
+		};
+		cpu4_thermal: cpu4-thermal {
+			polling-delay-passive = <250>;
+			polling-delay = <1000>;
+			thermal-sensors = <&thermal_sensor>;
+		};
+		cpu5_thermal: cpu5-thermal {
+			polling-delay-passive = <250>;
+			polling-delay = <1000>;
+			thermal-sensors = <&thermal_sensor>;
+		};
+	};
+};
+
+#include "rtd-16xx-pinctrl.dtsi"
+#include "rtd-16xx-hdmirxEDID.dtsi"

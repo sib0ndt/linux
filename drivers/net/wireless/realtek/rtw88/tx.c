@@ -734,8 +734,16 @@ enum rtw_tx_queue_type rtw_tx_queue_mapping(struct sk_buff *skb)
 		queue = RTW_TX_QUEUE_BCN;
 	else if (unlikely(ieee80211_is_mgmt(fc) || ieee80211_is_ctl(fc)))
 		queue = RTW_TX_QUEUE_MGMT;
-	else if (is_broadcast_ether_addr(hdr->addr1) ||
-		 is_multicast_ether_addr(hdr->addr1))
+	else if ((is_broadcast_ether_addr(hdr->addr1) ||
+		  is_multicast_ether_addr(hdr->addr1)) &&
+		 (IEEE80211_SKB_CB(skb)->flags &
+		  IEEE80211_TX_CTL_SEND_AFTER_DTIM))
+		/* Only after-DTIM delivery belongs in the HIGH queue:
+		 * firmware drains it at beacon pace, so routing every
+		 * broadcast/multicast frame there (DHCP, ARP, mDNS)
+		 * jams AP mode on SDIO/PCI like it did on USB.
+		 * mac80211 sets SEND_AFTER_DTIM only while a station
+		 * is dozing; else use regular AC queues. */
 		queue = RTW_TX_QUEUE_HI0;
 	else if (WARN_ON_ONCE(q_mapping >= ARRAY_SIZE(ac_to_hwq)))
 		queue = ac_to_hwq[IEEE80211_AC_BE];

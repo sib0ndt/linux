@@ -115,3 +115,8 @@ endif
 
 obj-$(CONFIG_MMC_SDHCI_XENON)	+= sdhci-xenon-driver.o
 sdhci-xenon-driver-y		+= sdhci-xenon.o sdhci-xenon-phy.o
+
+obj-y += rtkemmc.o
+#obj-y += rtk-sdcard.o
+obj-y += rtk-sdio.o
+obj-y += rtk-sdmmc.o

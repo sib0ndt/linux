@@ -1221,8 +1221,7 @@ int mmc_set_uhs_voltage(struct mmc_host *host, u32 ocr)
 	if (!host->ops->start_signal_voltage_switch)
 		return -EPERM;
 	if (!host->ops->card_busy)
-		pr_warn("%s: cannot verify signal voltage switch\n",
-			mmc_hostname(host));
+		//pr_warn("%s: cannot verify signal voltage switch\n",mmc_hostname(host));
 
 	cmd.opcode = SD_SWITCH_VOLTAGE;
 	cmd.arg = 0;

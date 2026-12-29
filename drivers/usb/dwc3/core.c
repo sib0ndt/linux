@@ -696,8 +696,10 @@ static int dwc3_ss_phy_setup(struct dwc3 *dwc, int index)
 	if (dwc->rx_detect_poll_quirk)
 		reg |= DWC3_GUSB3PIPECTL_RX_DETOPOLL;
 
-	if (dwc->tx_de_emphasis_quirk)
+	if (dwc->tx_de_emphasis_quirk) {
+		reg &= ~DWC3_GUSB3PIPECTL_TX_DEEPH_MASK;
 		reg |= DWC3_GUSB3PIPECTL_TX_DEEPH(dwc->tx_de_emphasis);
+	}
 
 	if (dwc->dis_del_phy_power_chg_quirk)
 		reg &= ~DWC3_GUSB3PIPECTL_DEPOCHANGE;

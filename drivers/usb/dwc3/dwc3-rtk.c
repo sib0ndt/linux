@@ -9,6 +9,8 @@
 #include <linux/cleanup.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
+#include <linux/io.h>
+#include <linux/delay.h>
 #include <linux/platform_device.h>
 #include <linux/of.h>
 #include <linux/of_platform.h>
@@ -191,6 +193,33 @@ static enum usb_device_speed __get_dwc3_maximum_speed(struct device_node *np)
 	return (ret < 0) ? USB_SPEED_UNKNOWN : ret;
 }
 
+#define RTK_ISO_BASE		0x98007000
+#define RTK_ISO_SIZE		0x1000
+#define RTK_ISO_USB_CTRL_OFF	0xfb0
+#define RTK_ISO_USB_POWER_VAL	0x0ff00073
+
+static void rtk_ensure_iso_usb_power(struct device *dev)
+{
+	void __iomem *iso;
+	u32 val;
+
+	iso = ioremap(RTK_ISO_BASE, RTK_ISO_SIZE);
+	if (!iso) {
+		dev_warn(dev, "failed to ioremap ISO base for USB power gate\n");
+		return;
+	}
+
+	val = readl(iso + RTK_ISO_USB_CTRL_OFF);
+	if (val != RTK_ISO_USB_POWER_VAL) {
+		dev_info(dev, "enabling ISO_USB_CTRL power gate: 0x%08x -> 0x%08x\n",
+			 val, RTK_ISO_USB_POWER_VAL);
+		writel(RTK_ISO_USB_POWER_VAL, iso + RTK_ISO_USB_CTRL_OFF);
+		udelay(100);
+	}
+
+	iounmap(iso);
+}
+
 static int dwc3_rtk_init(struct dwc3_rtk *rtk)
 {
 	struct device *dev = rtk->dev;
@@ -204,6 +233,9 @@ static int dwc3_rtk_init(struct dwc3_rtk *rtk)
 		{ .family = "Realtek Hercules", }, { /* empty */ } };
 	const struct soc_device_attribute rtk_soc_thor[] = {
 		{ .family = "Realtek Thor", }, { /* empty */ } };
+
+	if (soc_device_match(rtk_soc_thor))
+		rtk_ensure_iso_usb_power(dev);
 
 	if (soc_device_match(rtk_soc_kylin_a00)) {
 		reg = rtk->regs + WRAP_CTR_REG;
@@ -303,19 +335,11 @@ static int dwc3_rtk_probe_dwc3_core(struct dwc3_rtk *rtk)
 	}
 
 	dwc3_dev = &dwc3_pdev->dev;
-	rtk->dwc = platform_get_drvdata(dwc3_pdev);
-	if (!rtk->dwc) {
-		dev_err(dev, "failed to find dwc3 core\n");
-		ret = -ENODEV;
-		goto err_pdev_put;
-	}
+	rtk->dwc = platform_get_drvdata(dwc3_pdev); /* Might be NULL if async probe */
 
 	dr_mode = usb_get_dr_mode(dwc3_dev);
-	if (dr_mode != rtk->dwc->dr_mode) {
-		dev_info(dev, "dts set dr_mode=%d, but dwc3 set dr_mode=%d\n",
-			 dr_mode, rtk->dwc->dr_mode);
-		dr_mode = rtk->dwc->dr_mode;
-	}
+	if (dr_mode == USB_DR_MODE_UNKNOWN)
+		dr_mode = USB_DR_MODE_HOST;
 
 	switch (dr_mode) {
 	case USB_DR_MODE_PERIPHERAL:

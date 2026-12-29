@@ -4,6 +4,18 @@
 #
 
 menu "I2C Hardware Bus support"
+
+config I2C_RTK
+	tristate "Realtek I2C Adapter"
+	depends on OF
+	select I2C_ALGO_PHOENIX
+	help
+	  If you say yes to this option, support will be included for the
+	  Realtek I2C adapter.
+
+	  This driver can also be built as a module.  If so, the module
+	  will be called i2c-rtk.
+
 	depends on HAS_IOMEM
 
 comment "PC SMBus host controller drivers"

@@ -585,4 +585,20 @@ strends(const char *str, const char *suffix)
 	return !(strcmp(str + str_len - suffix_len, suffix));
 }
 
+
+#ifndef strncpy
+static inline char *strncpy(char *dest, const char *src, size_t count)
+{
+	char *tmp = dest;
+	while (count) {
+		if ((*tmp = *src) != 0)
+			src++;
+		tmp++;
+		count--;
+	}
+	return dest;
+}
+#endif
+
 #endif /* _LINUX_STRING_H_ */
+

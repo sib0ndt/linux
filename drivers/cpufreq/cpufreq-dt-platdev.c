@@ -132,6 +132,11 @@ static const struct of_device_id blocklist[] __initconst = {
 
 	{ .compatible = "marvell,armadaxp", },
 
+	{ .compatible = "realtek,rtd1619", },
+	{ .compatible = "realtek,rtd16xx", },
+	{ .compatible = "realtek,rtd1295", },
+	{ .compatible = "realtek,rtd1395", },
+
 	{ .compatible = "mediatek,mt2701", },
 	{ .compatible = "mediatek,mt2712", },
 	{ .compatible = "mediatek,mt7622", },

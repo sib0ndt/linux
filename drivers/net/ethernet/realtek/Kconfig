@@ -80,7 +80,17 @@ config 8139_OLD_RX_RESET
 	  RX-reset method should be adequate for all boards.  But if you
 	  experience problems, you can enable this option to restore the
 	  old RX-reset behavior.  If unsure, say N.
+	  
+source "drivers/net/ethernet/realtek/r8168_vendor/Kconfig"
 
+config R8169SOC_RTD16XX
+	tristate "Realtek RTD16xx SoC gigabit ethernet support"
+	depends on ARCH_REALTEK || COMPILE_TEST
+	select CRC32
+	select MII
+	help
+	  This enables the Realtek RTD16xx integrated RTL8168-compatible
+	  Ethernet controller at 0x98016000.
 config R8169
 	tristate "Realtek 8169/8168/8101/8125 ethernet support"
 	depends on PCI

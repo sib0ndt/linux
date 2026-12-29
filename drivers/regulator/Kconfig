@@ -1898,3 +1898,38 @@ config REGULATOR_QCOM_LABIBB
 	  for LCD display panel.
 
 endif
+
+config REGULATOR_G22XX_CORE
+	tristate "GMT G22XX regulator core"
+	depends on I2C
+	help
+	  Say y here to support the GMT G22XX regulator core.
+
+config REGULATOR_G2237
+	tristate "GMT G2237 regulator"
+	depends on I2C
+	select REGMAP_I2C
+	select REGULATOR_G22XX_CORE
+	help
+	  Say y here to support the GMT G2237 regulator.
+
+config REGULATOR_SY8827E
+	tristate "Silergy SY8827E regulator"
+	depends on I2C
+	select REGMAP_I2C
+	select REGULATOR_G22XX_CORE
+	help
+	  Say y here to support the Silergy SY8827E regulator.
+
+config REGULATOR_APW8889
+	tristate "Anpec APW8889 regulator"
+	depends on I2C
+	select REGMAP_I2C
+	help
+	  Say y here to support the Anpec APW8889 regulator.
+
+config REGULATOR_I2C_SELECTOR
+	tristate "I2C Regulator Selector"
+	depends on I2C
+	help
+	  Say y here to support the I2C regulator selector.

@@ -1219,7 +1219,7 @@ static int rtw_sdio_request_irq(struct rtw_dev *rtwdev,
 }
 
 static void rtw_sdio_indicate_tx_status(struct rtw_dev *rtwdev,
-					struct sk_buff *skb)
+					struct sk_buff *skb, bool mgmt)
 {
 	struct rtw_sdio_tx_data *tx_data = rtw_sdio_get_tx_data(skb);
 	struct ieee80211_tx_info *info = IEEE80211_SKB_CB(skb);
@@ -1228,7 +1228,9 @@ static void rtw_sdio_indicate_tx_status(struct rtw_dev *rtwdev,
 	skb_pull(skb, rtwdev->chip->tx_pkt_desc_sz);
 
 	/* enqueue to wait for tx report */
-	if (info->flags & IEEE80211_TX_CTL_REQ_TX_STATUS) {
+	/* MGMT: indicate status unconditionally; firmware TX
+	 * report may never arrive for AP mgmt frames (rtw88#245) */
+	if (!mgmt && (info->flags & IEEE80211_TX_CTL_REQ_TX_STATUS)) {
 		rtw_tx_report_enqueue(rtwdev, skb, tx_data->sn);
 		return;
 	}
@@ -1260,7 +1262,8 @@ static void rtw_sdio_process_tx_queue(struct rtw_dev *rtwdev,
 		return;
 	}
 
-	rtw_sdio_indicate_tx_status(rtwdev, skb);
+	rtw_sdio_indicate_tx_status(rtwdev, skb,
+				    queue == RTW_TX_QUEUE_MGMT);
 }
 
 static void rtw_sdio_tx_handler(struct work_struct *work)
