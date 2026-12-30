@@ -1554,14 +1554,12 @@ static int mt7663_load_n9(struct mt7615_dev *dev, const char *name)
 	hdr = (const void *)(fw->data + fw->size - FW_V3_COMMON_TAILER_SIZE);
 	dev_info(dev->mt76.dev, "N9 Firmware Version: %.10s, Build Time: %.15s\n",
 		 hdr->fw_ver, hdr->build_date);
-	dev_info(dev->mt76.dev, "Region number: 0x%x\n", hdr->n_region);
 
 	base_addr = fw->data + fw->size - FW_V3_COMMON_TAILER_SIZE;
 	for (i = 0; i < hdr->n_region; i++) {
 		u32 shift = (hdr->n_region - i) * FW_V3_REGION_TAILER_SIZE;
 		u32 len, addr, mode;
 
-		dev_info(dev->mt76.dev, "Parsing tailer Region: %d\n", i);
 
 		buf = (const struct mt7663_fw_buf *)(base_addr - shift);
 		mode = mt76_connac_mcu_gen_dl_mode(&dev->mt76,
@@ -1586,16 +1584,12 @@ static int mt7663_load_n9(struct mt7615_dev *dev, const char *name)
 		offset += le32_to_cpu(buf->img_size);
 		if (buf->feature_set & DL_MODE_VALID_RAM_ENTRY) {
 			override_addr = le32_to_cpu(buf->img_dest_addr);
-			dev_info(dev->mt76.dev, "Region %d, override_addr = 0x%08x\n",
-				 i, override_addr);
 		}
 	}
 
 	if (override_addr)
 		flag |= FW_START_OVERRIDE;
 
-	dev_info(dev->mt76.dev, "override_addr = 0x%08x, option = %d\n",
-		 override_addr, flag);
 
 	ret = mt76_connac_mcu_start_firmware(&dev->mt76, override_addr, flag);
 	if (ret) {
@@ -1784,6 +1778,15 @@ int mt7615_mcu_set_eeprom(struct mt7615_dev *dev)
 		eep_len = MT7615_EE_MAX - MT_EE_NIC_CONF_0;
 		offset = MT_EE_NIC_CONF_0;
 		break;
+	}
+
+	if (dev->mt76.sdio.func && dev->mt76.sdio.xmit_buf_sz) {
+		int max_len = dev->mt76.sdio.xmit_buf_sz -
+			      sizeof(struct mt7615_mcu_txd) -
+			      sizeof(req_hdr) - 8;
+
+		if (eep_len > max_len)
+			eep_len = max_len;
 	}
 
 	req_hdr.len = cpu_to_le16(eep_len);

@@ -267,8 +267,12 @@ int mt76s_hw_init(struct mt76_dev *dev, struct sdio_func *func, int hw_ver)
 
 	switch (hw_ver) {
 	case MT76_CONNAC_SDIO:
-		/* set WHISR as read clear and Rx aggregation number as 16 */
-		ctrl = FIELD_PREP(MAX_HIF_RX_LEN_NUM, 16);
+		ctrl = sdio_readl(func, MCR_WHCR, &ret);
+		if (ret < 0)
+			goto disable_func;
+		ctrl &= ~MAX_HIF_RX_LEN_NUM;
+		ctrl &= ~W_INT_CLR_CTRL;
+		ctrl |= FIELD_PREP(MAX_HIF_RX_LEN_NUM, 1);
 		break;
 	default:
 		ctrl = sdio_readl(func, MCR_WHCR, &ret);
@@ -675,6 +679,8 @@ int mt76s_init(struct mt76_dev *dev, struct sdio_func *func,
 			     func->cur_blksize *
 			     func->card->host->max_blk_count);
 	dev->sdio.xmit_buf_sz = min_t(u32, host_max_cap, MT76S_XMIT_BUF_SZ);
+	if (dev->sdio.xmit_buf_sz < 1600)
+		dev->hw->max_mtu = dev->sdio.xmit_buf_sz - 128;
 	dev->sdio.xmit_buf = devm_kmalloc(dev->dev, dev->sdio.xmit_buf_sz,
 					  GFP_KERNEL);
 	if (!dev->sdio.xmit_buf)

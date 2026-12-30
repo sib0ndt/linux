@@ -1952,6 +1952,10 @@ mt76_mcu_send_firmware(struct mt76_dev *dev, int cmd, const void *data,
 {
 	int max_len = 4096 - dev->mcu_ops->headroom;
 
+	if (dev->sdio.func && dev->sdio.xmit_buf_sz)
+		max_len = min_t(int, max_len,
+				dev->sdio.xmit_buf_sz - dev->mcu_ops->headroom);
+
 	return __mt76_mcu_send_firmware(dev, cmd, data, len, max_len);
 }
 

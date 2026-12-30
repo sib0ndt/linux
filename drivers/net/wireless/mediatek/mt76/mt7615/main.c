@@ -186,6 +186,10 @@ static int mt7615_add_interface(struct ieee80211_hw *hw,
 	bool ext_phy = phy != &dev->phy;
 	int idx, ret = 0;
 
+	if (ieee80211_vif_to_wdev(vif)->netdev &&
+	    hw->max_mtu < ieee80211_vif_to_wdev(vif)->netdev->mtu)
+		ieee80211_vif_to_wdev(vif)->netdev->mtu = hw->max_mtu;
+
 	mt7615_mutex_acquire(dev);
 
 	mt76_testmode_reset(phy->mt76, true);
