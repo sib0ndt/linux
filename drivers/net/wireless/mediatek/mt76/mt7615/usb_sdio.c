@@ -319,8 +319,11 @@ int mt7663_usb_sdio_register_device(struct mt7615_dev *dev)
 
 	hw->extra_tx_headroom += MT_USB_TXD_SIZE;
 	if (mt76_is_sdio(&dev->mt76) && dev->mt76.sdio.xmit_buf_sz &&
-	    dev->mt76.sdio.xmit_buf_sz < 1600)
+	    dev->mt76.sdio.xmit_buf_sz < 1600) {
 		hw->max_tx_fragments = 1;
+		clear_bit(IEEE80211_HW_SUPPORTS_PS, hw->flags);
+		clear_bit(IEEE80211_HW_SUPPORTS_DYNAMIC_PS, hw->flags);
+	}
 	if (mt76_is_usb(&dev->mt76)) {
 		hw->extra_tx_headroom += MT_USB_HDR_SIZE;
 		/* check hw sg support in order to enable AMSDU */
