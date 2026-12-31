@@ -62,6 +62,7 @@
 #define SD_EMMC_DELAY1 0x4
 #define SD_EMMC_DELAY2 0x8
 #define SD_EMMC_V3_ADJUST 0xc
+#define SD_EMMC_INTF3 0x38
 
 #define SD_EMMC_CALOUT 0x10
 #define SD_EMMC_START 0x40
@@ -140,6 +141,7 @@ struct meson_mmc_data {
 	unsigned int always_on;
 	unsigned int adjust;
 	unsigned int irq_sdio_sleep;
+	bool explicit_clk_parent;
 };
 
 struct sd_emmc_desc {
@@ -158,6 +160,7 @@ struct meson_host {
 	void __iomem *regs;
 	struct clk *mux_clk;
 	struct clk *mmc_clk;
+	struct clk *clkin[MUX_CLK_NUM_PARENTS];
 	unsigned long req_rate;
 	bool ddr;
 
@@ -253,7 +256,7 @@ static void meson_mmc_get_transfer_mode(struct mmc_host *mmc,
 	 * support for Chain Mode to directly use the internal SRAM using
 	 * the bounce buffer mode.
 	 */
-	if (host->dram_access_quirk)
+	if (host->dram_access_quirk || host->data->explicit_clk_parent)
 		return;
 
 	/* SD_IO_RW_EXTENDED (CMD53) can also use block mode under the hood */
@@ -400,6 +403,14 @@ static int meson_mmc_clk_set(struct meson_host *host, unsigned long rate,
 	writel(cfg, host->regs + SD_EMMC_CFG);
 	host->ddr = ddr;
 
+	if (host->data->explicit_clk_parent) {
+		ret = clk_set_parent(host->mux_clk,
+				     rate <= 24000000 ? host->clkin[0]
+						      : host->clkin[1]);
+		if (ret)
+			return ret;
+	}
+
 	ret = clk_set_rate(host->mmc_clk, rate);
 	if (ret) {
 		dev_err(host->dev, "Unable to set cfg_div_clk to %lu. ret=%d\n",
@@ -463,6 +474,7 @@ static int meson_mmc_clk_init(struct meson_host *host)
 			return dev_err_probe(host->dev, PTR_ERR(clk),
 					     "Missing clock %s\n", name);
 
+		host->clkin[i] = clk;
 		mux_parent_names[i] = __clk_get_name(clk);
 	}
 
@@ -495,10 +507,10 @@ static int meson_mmc_clk_init(struct meson_host *host)
 	snprintf(clk_name, sizeof(clk_name), "%s#div", dev_name(host->dev));
 	init.name = clk_name;
 	init.ops = &clk_divider_ops;
-	init.flags = CLK_SET_RATE_PARENT;
 	clk_parent[0] = __clk_get_name(host->mux_clk);
 	init.parent_names = clk_parent;
 	init.num_parents = 1;
+	init.flags = host->data->explicit_clk_parent ? 0 : CLK_SET_RATE_PARENT;
 
 	div->reg = host->regs + SD_EMMC_CLOCK;
 	div->shift = __ffs(CLK_DIV_MASK);
@@ -596,12 +608,22 @@ static int meson_mmc_prepare_ios_clock(struct meson_host *host,
 static void meson_mmc_check_resampling(struct meson_host *host,
 				       struct mmc_ios *ios)
 {
+	if (host->data->explicit_clk_parent) {
+		writel(0, host->regs + SD_EMMC_DELAY1);
+		writel(0, host->regs + SD_EMMC_DELAY2);
+		writel(0, host->regs + SD_EMMC_INTF3);
+		writel(0, host->regs + host->data->adjust);
+	}
+
 	switch (ios->timing) {
 	case MMC_TIMING_LEGACY:
 	case MMC_TIMING_MMC_HS:
 	case MMC_TIMING_SD_HS:
 	case MMC_TIMING_MMC_DDR52:
-		meson_mmc_disable_resampling(host);
+		if (host->data->explicit_clk_parent)
+			writel(ADJUST_ADJ_EN, host->regs + host->data->adjust);
+		else
+			meson_mmc_disable_resampling(host);
 		break;
 	}
 }
@@ -1340,12 +1362,22 @@ static const struct meson_mmc_data meson_axg_data = {
 	.irq_sdio_sleep	= CLK_V3_IRQ_SDIO_SLEEP,
 };
 
+static const struct meson_mmc_data meson_s4_data = {
+	.tx_delay_mask	= CLK_V3_TX_DELAY_MASK,
+	.rx_delay_mask	= CLK_V3_RX_DELAY_MASK,
+	.always_on	= CLK_V3_ALWAYS_ON,
+	.adjust		= SD_EMMC_V3_ADJUST,
+	.irq_sdio_sleep	= CLK_V3_IRQ_SDIO_SLEEP,
+	.explicit_clk_parent = true,
+};
+
 static const struct of_device_id meson_mmc_of_match[] = {
 	{ .compatible = "amlogic,meson-gx-mmc",		.data = &meson_gx_data },
 	{ .compatible = "amlogic,meson-gxbb-mmc", 	.data = &meson_gx_data },
 	{ .compatible = "amlogic,meson-gxl-mmc",	.data = &meson_gx_data },
 	{ .compatible = "amlogic,meson-gxm-mmc",	.data = &meson_gx_data },
 	{ .compatible = "amlogic,meson-axg-mmc",	.data = &meson_axg_data },
+	{ .compatible = "amlogic,meson-s4-mmc",	.data = &meson_s4_data },
 	{}
 };
 MODULE_DEVICE_TABLE(of, meson_mmc_of_match);

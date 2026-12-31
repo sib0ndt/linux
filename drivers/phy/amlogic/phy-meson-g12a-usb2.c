@@ -149,6 +149,7 @@
 enum meson_soc_id {
 	MESON_SOC_G12A  = 0,
 	MESON_SOC_A1,
+	MESON_SOC_S4,
 };
 
 struct phy_meson_g12a_usb2_priv {
@@ -183,6 +184,20 @@ static int phy_meson_g12a_usb2_init(struct phy *phy)
 	}
 
 	udelay(RESET_COMPLETE_TIME);
+
+	if (priv->soc_id == MESON_SOC_S4) {
+		regmap_write(priv->regmap, PHY_CTRL_R16, 0x09400414);
+		regmap_write(priv->regmap, PHY_CTRL_R17, 0x927e0000);
+		regmap_write(priv->regmap, PHY_CTRL_R18, 0xac5f69e5);
+		regmap_write(priv->regmap, PHY_CTRL_R3, 0x3f);
+		regmap_write(priv->regmap, PHY_CTRL_R20, 0xbe18);
+		regmap_write(priv->regmap, PHY_CTRL_R21, 0x2a);
+		regmap_update_bits(priv->regmap, PHY_CTRL_R14, GENMASK(27, 26),
+				   FIELD_PREP(GENMASK(27, 26), 2));
+		regmap_write(priv->regmap, PHY_CTRL_R13, 0x78000);
+		regmap_write(priv->regmap, PHY_CTRL_R4, 0x7f);
+		return 0;
+	}
 
 	/* usb2_otg_aca_en == 0 */
 	regmap_update_bits(priv->regmap, PHY_CTRL_R21,
@@ -359,6 +374,10 @@ static const struct of_device_id phy_meson_g12a_usb2_of_match[] = {
 	{
 		.compatible = "amlogic,a1-usb2-phy",
 		.data = (void *)MESON_SOC_A1,
+	},
+	{
+		.compatible = "amlogic,s4-usb2-phy",
+		.data = (void *)MESON_SOC_S4,
 	},
 	{ /* Sentinel */ }
 };
