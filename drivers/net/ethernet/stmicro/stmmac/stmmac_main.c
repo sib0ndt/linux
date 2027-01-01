@@ -2294,7 +2294,8 @@ static int __alloc_dma_rx_desc_resources(struct stmmac_priv *priv,
 	rx_q->napi_skb_frag_size = num_pages * PAGE_SIZE;
 
 	pp_params.flags = PP_FLAG_DMA_MAP | PP_FLAG_DMA_SYNC_DEV;
-	pp_params.pool_size = dma_conf->dma_rx_size;
+	pp_params.pool_size = priv->plat->page_pool_off ? 1 :
+			      dma_conf->dma_rx_size;
 	pp_params.order = order_base_2(num_pages);
 	pp_params.nid = dev_to_node(priv->device);
 	pp_params.dev = priv->device;
@@ -5997,7 +5998,8 @@ read_again:
 			skb_reserve(skb,
 				    ctx.xdp.data - ctx.xdp.data_hard_start);
 			skb_put(skb, buf1_len);
-			skb_mark_for_recycle(skb);
+			if (!priv->plat->page_pool_off)
+				skb_mark_for_recycle(skb);
 
 			metasize = ctx.xdp.data - ctx.xdp.data_meta;
 			if (metasize)

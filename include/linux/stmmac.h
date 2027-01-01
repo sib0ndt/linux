@@ -256,6 +256,7 @@ struct plat_stmmacenet_data {
 	bool force_sf_dma_mode;
 	bool force_thresh_dma_mode;
 	bool riwt_off;
+	bool page_pool_off;
 	int rx_coe;
 	int max_speed;
 	int maxmtu;

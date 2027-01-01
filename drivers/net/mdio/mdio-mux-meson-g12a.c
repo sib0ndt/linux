@@ -14,6 +14,7 @@
 #include <linux/module.h>
 #include <linux/phy.h>
 #include <linux/platform_device.h>
+#include <linux/of.h>
 
 #define ETH_PLL_STS		0x40
 #define ETH_PLL_CTL0		0x44
@@ -53,6 +54,7 @@
 #define MESON_G12A_MDIO_INTERNAL_ID 1
 
 struct g12a_mdio_mux {
+	struct device *dev;
 	void __iomem *regs;
 	void *mux_handle;
 	struct clk *pll;
@@ -162,23 +164,54 @@ static int g12a_enable_internal_mdio(struct g12a_mdio_mux *priv)
 	/* Initialize ephy control */
 	writel(EPHY_G12A_ID, priv->regs + ETH_PHY_CNTL0);
 
-	/* Make sure we get a 0 -> 1 transition on the enable bit */
 	value = FIELD_PREP(PHY_CNTL1_ST_MODE, 3) |
 		FIELD_PREP(PHY_CNTL1_ST_PHYADD, EPHY_DFLT_ADD) |
 		FIELD_PREP(PHY_CNTL1_MII_MODE, EPHY_MODE_RMII) |
 		PHY_CNTL1_CLK_EN |
 		PHY_CNTL1_CLKFREQ;
-	writel(value, priv->regs + ETH_PHY_CNTL1);
-	writel(PHY_CNTL2_USE_INTERNAL |
-	       PHY_CNTL2_SMI_SRC_MAC |
-	       PHY_CNTL2_RX_CLK_EPHY,
-	       priv->regs + ETH_PHY_CNTL2);
+	if (priv->dev && priv->dev->of_node &&
+	    of_property_present(priv->dev->of_node, "tx_amp_src")) {
+		/* Vendor S4 sequence: enable in one write, delay, then CNTL2 */
+		writel(value | PHY_CNTL1_PHY_ENB, priv->regs + ETH_PHY_CNTL1);
+		mdelay(10);
+		writel(PHY_CNTL2_USE_INTERNAL |
+		       PHY_CNTL2_SMI_SRC_MAC |
+		       PHY_CNTL2_RX_CLK_EPHY,
+		       priv->regs + ETH_PHY_CNTL2);
+	} else {
+		/* Make sure we get a 0 -> 1 transition on the enable bit */
+		writel(value, priv->regs + ETH_PHY_CNTL1);
+		writel(PHY_CNTL2_USE_INTERNAL |
+		       PHY_CNTL2_SMI_SRC_MAC |
+		       PHY_CNTL2_RX_CLK_EPHY,
+		       priv->regs + ETH_PHY_CNTL2);
+		value |= PHY_CNTL1_PHY_ENB;
+		writel(value, priv->regs + ETH_PHY_CNTL1);
+		/* The phy needs a bit of time to power up */
+		mdelay(10);
+	}
 
-	value |= PHY_CNTL1_PHY_ENB;
-	writel(value, priv->regs + ETH_PHY_CNTL1);
+	if (priv->dev && priv->dev->of_node) {
+		u32 tx_amp_addr, enet_type = 0;
 
-	/* The phy needs a bit of time to power up */
-	mdelay(10);
+		if (!of_property_read_u32(priv->dev->of_node, "tx_amp_src",
+					  &tx_amp_addr)) {
+			void __iomem *src = ioremap(tx_amp_addr, 4);
+
+			if (src) {
+				u32 tx_amp = readl(src) & 0x3f;
+				u32 valid;
+
+				of_property_read_u32(priv->dev->of_node,
+						     "enet_type", &enet_type);
+				valid = enet_type == 4 ? (tx_amp >> 5) & 1 :
+					(tx_amp >> 4) & 3;
+				if (valid && (tx_amp & BIT(3)))
+					writel(0x0400000, priv->regs + ETH_PLL_CTL3);
+				iounmap(src);
+			}
+		}
+	}
 
 	return 0;
 }
@@ -313,6 +346,7 @@ static int g12a_mdio_mux_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	platform_set_drvdata(pdev, priv);
+	priv->dev = dev;
 
 	priv->regs = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(priv->regs))

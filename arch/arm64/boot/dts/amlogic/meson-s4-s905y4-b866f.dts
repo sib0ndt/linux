@@ -200,6 +200,15 @@
 	vqmmc-supply = <&vddio_ao1v8>;
 };
 
+&eth_phy {
+	enet_type = <5>;
+	tx_amp_src = <0xfe010330>;
+};
+
+&internal_ephy {
+	max-speed = <100>;
+};
+
 &ethmac {
 	status = "okay";
 	phy-handle = <&internal_ephy>;

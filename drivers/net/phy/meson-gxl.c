@@ -14,6 +14,8 @@
 #include <linux/netdevice.h>
 #include <linux/bitfield.h>
 #include <linux/smscphy.h>
+#include <linux/io.h>
+#include <linux/of.h>
 
 #define TSTCNTL		20
 #define  TSTCNTL_READ		BIT(15)
@@ -24,6 +26,14 @@
 #define  TSTCNTL_WRITE_ADDRESS	GENMASK(4, 0)
 #define TSTREAD1	21
 #define TSTWRITE	23
+#define INTSRC_FLAG	29
+#define  INTSRC_ANEG_PR		BIT(1)
+#define  INTSRC_PARALLEL_FAULT	BIT(2)
+#define  INTSRC_ANEG_LP_ACK	BIT(3)
+#define  INTSRC_LINK_DOWN	BIT(4)
+#define  INTSRC_REMOTE_FAULT	BIT(5)
+#define  INTSRC_ANEG_COMPLETE	BIT(6)
+#define INTSRC_MASK	30
 
 #define BANK_ANALOG_DSP		0
 #define BANK_WOL		1
@@ -184,6 +194,128 @@ read_status_continue:
 	return genphy_read_status(phydev);
 }
 
+static struct device_node *meson_g12a_tx_amp_node(struct phy_device *phydev,
+						   u32 *tx_amp_addr)
+{
+	struct device_node *np;
+
+	for (np = phydev->mdio.dev.of_node; np; np = of_get_parent(np)) {
+		if (!of_property_read_u32(np, "tx_amp_src", tx_amp_addr))
+			break;
+	}
+	return np;
+}
+
+static int meson_g12a_config_aneg(struct phy_device *phydev)
+{
+	u32 tx_amp_addr;
+	struct device_node *np = meson_g12a_tx_amp_node(phydev, &tx_amp_addr);
+
+	if (!np)
+		return genphy_config_aneg(phydev);
+	of_node_put(np);
+	linkmode_clear_bit(ETHTOOL_LINK_MODE_Pause_BIT, phydev->advertising);
+	linkmode_clear_bit(ETHTOOL_LINK_MODE_Asym_Pause_BIT,
+			   phydev->advertising);
+	phydev->eee_cfg.eee_enabled = false;
+	linkmode_zero(phydev->advertising_eee);
+	return genphy_config_aneg(phydev);
+}
+
+static int meson_g12a_read_status(struct phy_device *phydev)
+{
+	u32 tx_amp_addr;
+	struct device_node *np = meson_g12a_tx_amp_node(phydev, &tx_amp_addr);
+
+	if (!np)
+		return lan87xx_read_status(phydev);
+	of_node_put(np);
+	return genphy_read_status(phydev);
+}
+
+static int meson_g12a_ack_interrupt(struct phy_device *phydev)
+{
+	int ret = phy_read(phydev, INTSRC_FLAG);
+
+	return ret < 0 ? ret : 0;
+}
+
+static int meson_g12a_config_intr(struct phy_device *phydev)
+{
+	u32 tx_amp_addr;
+	struct device_node *np = meson_g12a_tx_amp_node(phydev, &tx_amp_addr);
+	u16 val;
+	int ret;
+
+	if (!np)
+		return smsc_phy_config_intr(phydev);
+	of_node_put(np);
+	if (phydev->interrupts == PHY_INTERRUPT_ENABLED)
+		val = INTSRC_ANEG_PR | INTSRC_PARALLEL_FAULT |
+		      INTSRC_ANEG_LP_ACK | INTSRC_LINK_DOWN |
+		      INTSRC_REMOTE_FAULT | INTSRC_ANEG_COMPLETE;
+	else
+		val = 0;
+	ret = meson_g12a_ack_interrupt(phydev);
+	if (ret)
+		return ret;
+	return phy_write(phydev, INTSRC_MASK, val);
+}
+
+static irqreturn_t meson_g12a_handle_interrupt(struct phy_device *phydev)
+{
+	u32 tx_amp_addr;
+	struct device_node *np = meson_g12a_tx_amp_node(phydev, &tx_amp_addr);
+
+	if (!np)
+		return smsc_phy_handle_interrupt(phydev);
+	of_node_put(np);
+	if (meson_g12a_ack_interrupt(phydev))
+		return IRQ_NONE;
+	phy_trigger_machine(phydev);
+	return IRQ_HANDLED;
+}
+
+static int meson_g12a_config_init(struct phy_device *phydev)
+{
+	struct device_node *np;
+	u32 tx_amp_addr, enet_type = 0, tx_amp, valid;
+	void __iomem *src;
+	int ret;
+
+	np = meson_g12a_tx_amp_node(phydev, &tx_amp_addr);
+	if (!np)
+		return smsc_phy_config_init(phydev);
+
+	of_property_read_u32(np, "enet_type", &enet_type);
+	of_node_put(np);
+	src = ioremap(tx_amp_addr, 4);
+	if (!src)
+		return smsc_phy_config_init(phydev);
+	tx_amp = readl(src) & 0x3f;
+	iounmap(src);
+	valid = enet_type == 4 ? (tx_amp >> 5) & 1 : (tx_amp >> 4) & 3;
+	if (!valid)
+		return 0;
+
+	ret = phy_write(phydev, 0x14, 0x0000);
+	if (ret)
+		return ret;
+	ret = phy_write(phydev, 0x14, 0x0400);
+	if (ret)
+		return ret;
+	ret = phy_write(phydev, 0x14, 0x0000);
+	if (ret)
+		return ret;
+	ret = phy_write(phydev, 0x14, 0x0400);
+	if (ret)
+		return ret;
+	ret = phy_write(phydev, 0x17, tx_amp & 0x7);
+	if (ret)
+		return ret;
+	return phy_write(phydev, 0x14, 0x4418);
+}
+
 static struct phy_driver meson_gxl_phy[] = {
 	{
 		PHY_ID_MATCH_EXACT(0x01814400),
@@ -205,11 +337,12 @@ static struct phy_driver meson_gxl_phy[] = {
 		/* PHY_BASIC_FEATURES */
 		.flags		= PHY_IS_INTERNAL,
 		.probe		= smsc_phy_probe,
-		.config_init	= smsc_phy_config_init,
+		.config_init	= meson_g12a_config_init,
 		.soft_reset     = genphy_soft_reset,
-		.read_status	= lan87xx_read_status,
-		.config_intr	= smsc_phy_config_intr,
-		.handle_interrupt = smsc_phy_handle_interrupt,
+		.config_aneg	= meson_g12a_config_aneg,
+		.read_status	= meson_g12a_read_status,
+		.config_intr	= meson_g12a_config_intr,
+		.handle_interrupt = meson_g12a_handle_interrupt,
 
 		.get_tunable	= smsc_phy_get_tunable,
 		.set_tunable	= smsc_phy_set_tunable,
